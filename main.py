@@ -11,9 +11,73 @@ pygame.display.set_caption("Platformer")
 WIDTH, HEIGHT = 1000, 800
 FPS = 60
 PLAYER_VEL = 5
+BLOCK_SIZE = 96
+WORLD_WIDTH = 1920
+MAX_LIVES = 3
+
+STATE_TITLE = "title"
+STATE_PLAYING = "playing"
+STATE_PAUSED = "paused"
+STATE_LEVEL_COMPLETE = "level_complete"
+STATE_GAME_OVER = "game_over"
+STATE_GAME_COMPLETE = "game_complete"
 
 window = pygame.display.set_mode((WIDTH, HEIGHT))
 
+TITLE_FONT = pygame.font.Font(None, 80)
+HEADING_FONT = pygame.font.Font(None, 58)
+BODY_FONT = pygame.font.Font(None, 36)
+SMALL_FONT = pygame.font.Font(None, 28)
+
+LEVELS = [
+    {
+        "name": "First Steps",
+        "background": "Blue.png",
+        "world_width": WORLD_WIDTH,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 3, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 8, HEIGHT - BLOCK_SIZE * 3),
+        ],
+        "fires": [BLOCK_SIZE * 5],
+        "floor_gaps": [],
+    },
+    {
+        "name": "High Hops",
+        "background": "Green.png",
+        "world_width": WORLD_WIDTH,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 3, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 6, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 9, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 12, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 15, HEIGHT - BLOCK_SIZE * 3),
+        ],
+        "fires": [BLOCK_SIZE * 5, BLOCK_SIZE * 10, BLOCK_SIZE * 15],
+        "floor_gaps": [],
+    },
+    {
+        "name": "Fire Run",
+        "background": "Purple.png",
+        "world_width": WORLD_WIDTH,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 3, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 6, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 8, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 11, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 14, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 16, HEIGHT - BLOCK_SIZE * 3),
+        ],
+        "fires": [
+            BLOCK_SIZE * 4,
+            BLOCK_SIZE * 9,
+            BLOCK_SIZE * 15,
+        ],
+        "floor_gaps": [7, 12],
+    },
+]
 
 def flip(sprites):
     return [pygame.transform.flip(sprite, True, False) for sprite in sprites]
@@ -224,6 +288,28 @@ class Goal(Object):
         self.mask = pygame.mask.from_surface(self.image)
 
 
+def build_level(level_index):
+    level = LEVELS[level_index]
+    gap_tiles = set(level["floor_gaps"])
+    objects = [
+        Block(tile * BLOCK_SIZE, HEIGHT - BLOCK_SIZE, BLOCK_SIZE)
+        for tile in range(WORLD_WIDTH // BLOCK_SIZE)
+        if tile not in gap_tiles
+    ]
+    objects.extend(
+        Block(x, y, BLOCK_SIZE) for x, y in level["platforms"]
+    )
+
+    for x in level["fires"]:
+        fire = Fire(x, HEIGHT - BLOCK_SIZE - 64, 16, 32)
+        fire.on()
+        objects.append(fire)
+
+    goal = Goal(WORLD_WIDTH - 180, HEIGHT - BLOCK_SIZE - 80)
+    background, bg_image = get_background(level["background"])
+    return level, objects, goal, background, bg_image
+
+
 def get_background(name):
     image = pygame.image.load(join("assets", "Background", name))
     _, _, width, height = image.get_rect()
@@ -237,8 +323,29 @@ def get_background(name):
     return tiles, image
 
 
+def draw_centered_text(window, text, y, font, color=(255, 255, 255)):
+    rendered = font.render(text, True, color)
+    window.blit(rendered, rendered.get_rect(center=(WIDTH // 2, y)))
+
+
+def draw_title(window, background, bg_image):
+    for tile in background:
+        window.blit(bg_image, tile)
+
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((0, 0, 0, 110))
+    window.blit(overlay, (0, 0))
+    draw_centered_text(window, "MASK DUDE: FIRE RUN", 245, TITLE_FONT)
+    draw_centered_text(window, "Press ENTER to start", 365, HEADING_FONT)
+    draw_centered_text(window, "Arrows: move    Space: jump / double jump",
+                       470, BODY_FONT)
+    draw_centered_text(window, "P: pause    R: restart level    Esc: menu / quit",
+                       515, BODY_FONT)
+    pygame.display.update()
+
+
 def draw(window, background, bg_image, player, objects, goal, offset_x,
-         level_complete):
+         game_state, level, level_index, lives):
     for tile in background:
         window.blit(bg_image, tile)
 
@@ -248,14 +355,38 @@ def draw(window, background, bg_image, player, objects, goal, offset_x,
     goal.draw(window, offset_x)
     player.draw(window, offset_x)
 
-    if level_complete:
+    hud = SMALL_FONT.render(
+        "Level {}/{}: {}    Lives: {}".format(
+            level_index + 1, len(LEVELS), level["name"], lives
+        ),
+        True,
+        (255, 255, 255),
+    )
+    window.blit(hud, (20, 18))
+
+    if game_state != STATE_PLAYING:
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 150))
+        overlay.fill((0, 0, 0, 165))
         window.blit(overlay, (0, 0))
-        font = pygame.font.Font(None, 48)
-        message = font.render("Level complete! Press R to replay", True,
-                              (255, 255, 255))
-        window.blit(message, message.get_rect(center=(WIDTH // 2, HEIGHT // 2)))
+
+        if game_state == STATE_PAUSED:
+            title = "Paused"
+            instructions = ("P or ENTER: resume", "R: restart level",
+                            "ESC: return to title")
+        elif game_state == STATE_LEVEL_COMPLETE:
+            title = "Level complete!"
+            instructions = ("ENTER: next level", "R: replay this level")
+        elif game_state == STATE_GAME_OVER:
+            title = "Game over"
+            instructions = ("R: retry this level", "ENTER: return to title")
+        else:
+            title = "You completed all 3 levels!"
+            instructions = ("ENTER: return to title",)
+
+        draw_centered_text(window, title, 330, HEADING_FONT)
+        for line_index, instruction in enumerate(instructions):
+            draw_centered_text(window, instruction, 405 + line_index * 42,
+                               BODY_FONT)
 
     pygame.display.update()
 
@@ -313,22 +444,28 @@ def handle_move(player, objects):
 
 def main(window):
     clock = pygame.time.Clock()
-    background, bg_image = get_background("Blue.png")
-
-    block_size = 96
-
-    player = Player(100, 100, 50, 50)
-    fire = Fire(block_size * 5, HEIGHT - block_size - 64, 16, 32)
-    fire.on()
-    floor = [Block(i * block_size, HEIGHT - block_size, block_size)
-             for i in range(-WIDTH // block_size, (WIDTH * 2) // block_size)]
-    objects = [*floor, Block(0, HEIGHT - block_size * 2, block_size),
-               Block(block_size * 3, HEIGHT - block_size * 4, block_size), fire]
-    goal = Goal(block_size * 18, HEIGHT - block_size - 80)
-
+    title_background, title_bg_image = get_background("Blue.png")
+    game_state = STATE_TITLE
+    level_index = 0
+    level = None
+    background = title_background
+    bg_image = title_bg_image
+    objects = []
+    goal = None
+    player = None
+    lives = MAX_LIVES
     offset_x = 0
     scroll_area_width = 200
-    level_complete = False
+
+    def load_level(index):
+        nonlocal level, objects, goal, background, bg_image
+        nonlocal player, lives, offset_x, level_index
+
+        level_index = index
+        level, objects, goal, background, bg_image = build_level(index)
+        player = Player(100, 100, 50, 50)
+        lives = MAX_LIVES
+        offset_x = 0
 
     run = True
     while run:
@@ -340,41 +477,88 @@ def main(window):
                 break
 
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    run = False
-                    break
-                if event.key == pygame.K_r:
-                    player.reset()
-                    offset_x = 0
-                    level_complete = False
-                elif (not level_complete and event.key == pygame.K_SPACE
-                      and player.jump_count < 2):
-                    player.jump()
+                if game_state == STATE_TITLE:
+                    if event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        load_level(0)
+                        game_state = STATE_PLAYING
+                    elif event.key == pygame.K_ESCAPE:
+                        run = False
+                        break
+                elif game_state == STATE_PLAYING:
+                    if event.key == pygame.K_ESCAPE:
+                        game_state = STATE_TITLE
+                    elif event.key == pygame.K_p:
+                        game_state = STATE_PAUSED
+                    elif event.key == pygame.K_r:
+                        load_level(level_index)
+                    elif (event.key == pygame.K_SPACE
+                          and player.jump_count < 2):
+                        player.jump()
+                elif game_state == STATE_PAUSED:
+                    if event.key in (pygame.K_p, pygame.K_RETURN):
+                        game_state = STATE_PLAYING
+                    elif event.key == pygame.K_r:
+                        load_level(level_index)
+                        game_state = STATE_PLAYING
+                    elif event.key == pygame.K_ESCAPE:
+                        game_state = STATE_TITLE
+                elif game_state == STATE_LEVEL_COMPLETE:
+                    if event.key == pygame.K_RETURN:
+                        if level_index + 1 < len(LEVELS):
+                            load_level(level_index + 1)
+                            game_state = STATE_PLAYING
+                        else:
+                            game_state = STATE_GAME_COMPLETE
+                    elif event.key == pygame.K_r:
+                        load_level(level_index)
+                        game_state = STATE_PLAYING
+                    elif event.key == pygame.K_ESCAPE:
+                        game_state = STATE_TITLE
+                elif game_state == STATE_GAME_OVER:
+                    if event.key == pygame.K_r:
+                        load_level(level_index)
+                        game_state = STATE_PLAYING
+                    elif event.key in (pygame.K_RETURN, pygame.K_ESCAPE):
+                        game_state = STATE_TITLE
+                elif game_state == STATE_GAME_COMPLETE:
+                    if event.key in (pygame.K_RETURN, pygame.K_ESCAPE):
+                        game_state = STATE_TITLE
 
         if not run:
             break
 
-        fire.loop()
-
-        if not level_complete:
+        if game_state == STATE_PLAYING:
+            for obj in objects:
+                if isinstance(obj, Fire):
+                    obj.loop()
             player.loop(FPS)
             died = handle_move(player, objects) or player.rect.top > HEIGHT
 
             if died:
-                player.reset()
-                offset_x = 0
+                lives -= 1
+                if lives == 0:
+                    game_state = STATE_GAME_OVER
+                else:
+                    player.reset()
+                    offset_x = 0
             elif pygame.sprite.collide_mask(player, goal):
-                level_complete = True
+                game_state = STATE_LEVEL_COMPLETE
 
-            if not level_complete and (
+            if game_state == STATE_PLAYING and (
                     (player.rect.right - offset_x >= WIDTH - scroll_area_width
                      and player.x_vel > 0)
                     or (player.rect.left - offset_x <= scroll_area_width
                         and player.x_vel < 0)):
                 offset_x += player.x_vel
+                offset_x = max(
+                    0, min(offset_x, level["world_width"] - WIDTH)
+                )
 
-        draw(window, background, bg_image, player, objects, goal, offset_x,
-             level_complete)
+        if game_state == STATE_TITLE:
+            draw_title(window, title_background, title_bg_image)
+        else:
+            draw(window, background, bg_image, player, objects, goal, offset_x,
+                 game_state, level, level_index, lives)
 
     pygame.quit()
 

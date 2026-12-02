@@ -5,7 +5,18 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
 
-from main import Goal, Object, Player, handle_move
+from main import (
+    BLOCK_SIZE,
+    HEIGHT,
+    LEVELS,
+    WORLD_WIDTH,
+    Block,
+    Goal,
+    Object,
+    Player,
+    build_level,
+    handle_move,
+)
 
 
 class PlayerBehaviorTests(unittest.TestCase):
@@ -55,6 +66,31 @@ class PlayerBehaviorTests(unittest.TestCase):
         goal = Goal(100, 100)
 
         self.assertIsNotNone(pygame.sprite.collide_mask(self.player, goal))
+
+
+class LevelLayoutTests(unittest.TestCase):
+    def test_three_levels_build_with_distinct_layouts_and_goals(self):
+        self.assertEqual(len(LEVELS), 3)
+        self.assertEqual(len({level["name"] for level in LEVELS}), 3)
+        self.assertEqual(len({level["background"] for level in LEVELS}), 3)
+
+        for index, expected in enumerate(LEVELS):
+            level, objects, goal, _, _ = build_level(index)
+            self.assertIs(level, expected)
+            self.assertEqual(goal.rect.x, WORLD_WIDTH - 180)
+            self.assertEqual(
+                sum(obj.name == "fire" for obj in objects),
+                len(expected["fires"]),
+            )
+
+            floor_tiles = {
+                obj.rect.x // BLOCK_SIZE
+                for obj in objects
+                if isinstance(obj, Block)
+                and obj.rect.y == HEIGHT - BLOCK_SIZE
+            }
+            for gap_tile in expected["floor_gaps"]:
+                self.assertNotIn(gap_tile, floor_tiles)
 
 
 if __name__ == "__main__":
