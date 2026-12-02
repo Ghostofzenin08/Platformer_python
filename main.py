@@ -49,6 +49,7 @@ LEVELS = [
         ],
         "fires": [BLOCK_SIZE * 5],
         "floor_gaps": [],
+        "moving_saws": [],
     },
     {
         "name": "High Hops",
@@ -64,6 +65,7 @@ LEVELS = [
         ],
         "fires": [BLOCK_SIZE * 5, BLOCK_SIZE * 10, BLOCK_SIZE * 15],
         "floor_gaps": [],
+        "moving_saws": [],
     },
     {
         "name": "Fire Run",
@@ -84,6 +86,122 @@ LEVELS = [
             BLOCK_SIZE * 15,
         ],
         "floor_gaps": [7, 12],
+        "moving_saws": [],
+    },
+    {
+        "name": "Skyline",
+        "background": "Yellow.png",
+        "world_width": 2880,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 2, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 5, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 8, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 11, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 14, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 18, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 21, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 25, HEIGHT - BLOCK_SIZE * 4),
+        ],
+        "fires": [
+            BLOCK_SIZE * 4,
+            BLOCK_SIZE * 9,
+            BLOCK_SIZE * 13,
+            BLOCK_SIZE * 16,
+            BLOCK_SIZE * 20,
+            BLOCK_SIZE * 26,
+        ],
+        "floor_gaps": [6, 10, 16, 22],
+        "moving_saws": [
+            {"x": BLOCK_SIZE * 7, "y": HEIGHT - BLOCK_SIZE - 96,
+             "min_x": BLOCK_SIZE * 7, "max_x": BLOCK_SIZE * 9,
+             "speed": 2},
+            {"x": BLOCK_SIZE * 24, "y": HEIGHT - BLOCK_SIZE - 160,
+             "min_x": BLOCK_SIZE * 23, "max_x": BLOCK_SIZE * 26,
+             "speed": 3},
+        ],
+    },
+    {
+        "name": "Gap Junction",
+        "background": "Pink.png",
+        "world_width": 2880,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 3, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 6, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 9, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 12, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 16, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 19, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 22, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 25, HEIGHT - BLOCK_SIZE * 3),
+        ],
+        "fires": [
+            BLOCK_SIZE * 2,
+            BLOCK_SIZE * 5,
+            BLOCK_SIZE * 8,
+            BLOCK_SIZE * 11,
+            BLOCK_SIZE * 14,
+            BLOCK_SIZE * 17,
+            BLOCK_SIZE * 21,
+            BLOCK_SIZE * 27,
+        ],
+        "floor_gaps": [4, 7, 10, 13, 18, 23, 26],
+        "moving_saws": [
+            {"x": BLOCK_SIZE * 5, "y": HEIGHT - BLOCK_SIZE - 128,
+             "min_x": BLOCK_SIZE * 4, "max_x": BLOCK_SIZE * 7,
+             "speed": 3},
+            {"x": BLOCK_SIZE * 14, "y": HEIGHT - BLOCK_SIZE - 192,
+             "min_x": BLOCK_SIZE * 12, "max_x": BLOCK_SIZE * 16,
+             "speed": 4},
+            {"x": BLOCK_SIZE * 24, "y": HEIGHT - BLOCK_SIZE - 128,
+             "min_x": BLOCK_SIZE * 22, "max_x": BLOCK_SIZE * 26,
+             "speed": 4},
+        ],
+    },
+    {
+        "name": "Inferno Summit",
+        "background": "Gray.png",
+        "world_width": 2880,
+        "platforms": [
+            (0, HEIGHT - BLOCK_SIZE * 2),
+            (BLOCK_SIZE * 2, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 4, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 7, HEIGHT - BLOCK_SIZE * 6),
+            (BLOCK_SIZE * 10, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 13, HEIGHT - BLOCK_SIZE * 6),
+            (BLOCK_SIZE * 16, HEIGHT - BLOCK_SIZE * 4),
+            (BLOCK_SIZE * 19, HEIGHT - BLOCK_SIZE * 6),
+            (BLOCK_SIZE * 22, HEIGHT - BLOCK_SIZE * 5),
+            (BLOCK_SIZE * 25, HEIGHT - BLOCK_SIZE * 3),
+            (BLOCK_SIZE * 28, HEIGHT - BLOCK_SIZE * 4),
+        ],
+        "fires": [
+            BLOCK_SIZE * 3,
+            BLOCK_SIZE * 6,
+            BLOCK_SIZE * 8,
+            BLOCK_SIZE * 11,
+            BLOCK_SIZE * 15,
+            BLOCK_SIZE * 18,
+            BLOCK_SIZE * 21,
+            BLOCK_SIZE * 24,
+            BLOCK_SIZE * 27,
+        ],
+        "floor_gaps": [5, 9, 12, 17, 20, 23, 26],
+        "moving_saws": [
+            {"x": BLOCK_SIZE * 3, "y": HEIGHT - BLOCK_SIZE - 160,
+             "min_x": BLOCK_SIZE * 2, "max_x": BLOCK_SIZE * 5,
+             "speed": 4},
+            {"x": BLOCK_SIZE * 9, "y": HEIGHT - BLOCK_SIZE - 224,
+             "min_x": BLOCK_SIZE * 7, "max_x": BLOCK_SIZE * 11,
+             "speed": 5},
+            {"x": BLOCK_SIZE * 14, "y": HEIGHT - BLOCK_SIZE - 192,
+             "min_x": BLOCK_SIZE * 12, "max_x": BLOCK_SIZE * 16,
+             "speed": 5},
+            {"x": BLOCK_SIZE * 21, "y": HEIGHT - BLOCK_SIZE - 224,
+             "min_x": BLOCK_SIZE * 19, "max_x": BLOCK_SIZE * 23,
+             "speed": 5},
+        ],
     },
 ]
 
@@ -294,6 +412,35 @@ class Fire(Object):
             self.animation_count = 0
 
 
+class MovingSaw(Object):
+    def __init__(self, x, y, min_x, max_x, speed):
+        super().__init__(x, y, 38, 38, "saw")
+        sheet = pygame.image.load(asset_path("Traps", "Saw", "on.png")).convert_alpha()
+        self.base_image = pygame.transform.scale(sheet, (38, 38))
+        self.image = self.base_image
+        self.mask = pygame.mask.from_surface(self.image)
+        self.min_x = min_x
+        self.max_x = max_x
+        self.speed = speed
+        self.direction = 1
+        self.rotation = 0
+
+    def loop(self):
+        self.rect.x += self.speed * self.direction
+        if self.rect.x <= self.min_x:
+            self.rect.x = self.min_x
+            self.direction = 1
+        elif self.rect.x >= self.max_x:
+            self.rect.x = self.max_x
+            self.direction = -1
+
+        self.rotation = (self.rotation + 12) % 360
+        rotated = pygame.transform.rotate(self.base_image, self.rotation)
+        self.image = rotated
+        self.rect = rotated.get_rect(center=self.rect.center)
+        self.mask = pygame.mask.from_surface(self.image)
+
+
 class Goal(Object):
     def __init__(self, x, y):
         super().__init__(x, y, 48, 80, "goal")
@@ -437,7 +584,16 @@ def build_level(level_index):
         fire.on()
         objects.append(fire)
 
-    goal = Goal(WORLD_WIDTH - 180, HEIGHT - BLOCK_SIZE - 80)
+    for saw_data in level["moving_saws"]:
+        objects.append(MovingSaw(
+            saw_data["x"],
+            saw_data["y"],
+            saw_data["min_x"],
+            saw_data["max_x"],
+            saw_data["speed"],
+        ))
+
+    goal = Goal(level["world_width"] - 180, HEIGHT - BLOCK_SIZE - 80)
     background, bg_image = get_background(level["background"])
     return level, objects, goal, background, bg_image
 
@@ -526,7 +682,7 @@ def draw(window, background, bg_image, player, objects, goal, offset_x,
             title = "Game over"
             instructions = ("R: retry this level", "ENTER: return to title")
         else:
-            title = "You completed all 3 levels!"
+            title = "You completed all {} levels!".format(len(LEVELS))
             instructions = ("ENTER: return to title",)
 
         draw_centered_text(window, title, 330, HEADING_FONT)
@@ -540,6 +696,8 @@ def draw(window, background, bg_image, player, objects, goal, offset_x,
 def handle_vertical_collision(player, objects, dy):
     collided_objects = []
     for obj in objects:
+        if obj.name == "saw":
+            continue
         if pygame.sprite.collide_mask(player, obj):
             if dy > 0:
                 player.rect.bottom = obj.rect.top
@@ -558,6 +716,8 @@ def collide(player, objects, dx):
     player.update()
     collided_object = None
     for obj in objects:
+        if obj.name == "saw":
+            continue
         if pygame.sprite.collide_mask(player, obj):
             collided_object = obj
             break
@@ -570,8 +730,8 @@ def collide(player, objects, dx):
 def handle_move(player, objects):
     keys = pygame.key.get_pressed()
 
-    hit_fire = any(
-        obj.name == "fire" and pygame.sprite.collide_mask(player, obj)
+    hit_hazard = any(
+        obj.name in ("fire", "saw") and pygame.sprite.collide_mask(player, obj)
         for obj in objects
     )
 
@@ -585,7 +745,9 @@ def handle_move(player, objects):
         player.move_right(PLAYER_VEL)
 
     vertical_collide = handle_vertical_collision(player, objects, player.y_vel)
-    return hit_fire or any(obj.name == "fire" for obj in vertical_collide)
+    return hit_hazard or any(
+        obj.name == "fire" for obj in vertical_collide
+    )
 
 
 def main(window):
@@ -696,6 +858,8 @@ def main(window):
 
             for obj in objects:
                 if isinstance(obj, Fire):
+                    obj.loop()
+                elif isinstance(obj, MovingSaw):
                     obj.loop()
             player.loop(FPS)
             hit_fire = handle_move(player, objects)
