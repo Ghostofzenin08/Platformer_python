@@ -1,6 +1,8 @@
+import array
 import os
 import random
 import math
+import sys
 import pygame
 from os import listdir
 from os.path import isfile, join
@@ -28,6 +30,12 @@ TITLE_FONT = pygame.font.Font(None, 80)
 HEADING_FONT = pygame.font.Font(None, 58)
 BODY_FONT = pygame.font.Font(None, 36)
 SMALL_FONT = pygame.font.Font(None, 28)
+
+
+def asset_path(*parts):
+    root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(root, "assets", *parts)
+
 
 LEVELS = [
     {
@@ -84,7 +92,7 @@ def flip(sprites):
 
 
 def load_sprite_sheets(dir1, dir2, width, height, direction=False):
-    path = join("assets", dir1, dir2)
+    path = asset_path(dir1, dir2)
     images = [f for f in listdir(path) if isfile(join(path, f))]
 
     all_sprites = {}
@@ -109,7 +117,7 @@ def load_sprite_sheets(dir1, dir2, width, height, direction=False):
 
 
 def get_block(size):
-    path = join("assets", "Terrain", "Terrain.png")
+    path = asset_path("Terrain", "Terrain.png")
     image = pygame.image.load(path).convert_alpha()
     surface = pygame.Surface((size, size), pygame.SRCALPHA, 32)
     rect = pygame.Rect(96, 0, size, size)
@@ -136,6 +144,7 @@ class Player(pygame.sprite.Sprite):
         self.jump_count = 0
         self.hit = False
         self.hit_count = 0
+        self.invulnerability_frames = 0
 
     def reset(self):
         self.rect.topleft = self.spawn
@@ -147,6 +156,7 @@ class Player(pygame.sprite.Sprite):
         self.jump_count = 0
         self.hit = False
         self.hit_count = 0
+        self.invulnerability_frames = 0
 
     def jump(self):
         self.y_vel = -self.GRAVITY * 8
@@ -161,6 +171,7 @@ class Player(pygame.sprite.Sprite):
 
     def make_hit(self):
         self.hit = True
+        self.hit_count = 0
 
     def move_left(self, vel):
         self.x_vel = -vel
@@ -180,9 +191,11 @@ class Player(pygame.sprite.Sprite):
 
         if self.hit:
             self.hit_count += 1
-        if self.hit_count > fps * 2:
-            self.hit = False
-            self.hit_count = 0
+            if self.hit_count > fps // 2:
+                self.hit = False
+                self.hit_count = 0
+        if self.invulnerability_frames > 0:
+            self.invulnerability_frames -= 1
 
         self.fall_count += 1
         self.update_sprite()
@@ -223,6 +236,9 @@ class Player(pygame.sprite.Sprite):
         self.mask = pygame.mask.from_surface(self.sprite)
 
     def draw(self, win, offset_x):
+        if (self.invulnerability_frames > 0
+                and self.invulnerability_frames % 8 < 4):
+            return
         win.blit(self.sprite, (self.rect.x - offset_x, self.rect.y))
 
 
@@ -288,6 +304,115 @@ class Goal(Object):
         self.mask = pygame.mask.from_surface(self.image)
 
 
+def make_tone_buffer(notes, note_duration, volume, sample_rate, channels):
+    samples = array.array("h")
+    frame_count = int(sample_rate * note_duration)
+    fade_in_frames = max(1, int(sample_rate * 0.01))
+    fade_out_frames = max(1, int(sample_rate * 0.03))
+
+    for frequency in notes:
+        for frame in range(frame_count):
+            if frequency == 0:
+                value = 0
+            else:
+                envelope = min(
+                    1,
+                    frame / fade_in_frames,
+                    (frame_count - frame) / fade_out_frames,
+                )
+                phase = 2 * math.pi * frequency * frame / sample_rate
+                value = int(32767 * volume * envelope * math.sin(phase))
+            for _ in range(channels):
+                samples.append(value)
+
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples.tobytes()
+
+
+class AudioManager:
+    def __init__(self):
+        self.sounds = {}
+        self.music = None
+
+        try:
+            mixer_settings = pygame.mixer.get_init()
+            if mixer_settings is None:
+                pygame.mixer.init(frequency=22050, size=-16, channels=1)
+                mixer_settings = pygame.mixer.get_init()
+            elif mixer_settings[1] != -16:
+                pygame.mixer.quit()
+                pygame.mixer.init(
+                    frequency=mixer_settings[0], size=-16, channels=1
+                )
+                mixer_settings = pygame.mixer.get_init()
+
+            sample_rate, _, channels = mixer_settings
+            self.sounds = {
+                "jump": pygame.mixer.Sound(buffer=make_tone_buffer(
+                    (440, 660), 0.055, 0.22, sample_rate, channels
+                )),
+                "double_jump": pygame.mixer.Sound(buffer=make_tone_buffer(
+                    (660, 880), 0.055, 0.22, sample_rate, channels
+                )),
+                "damage": pygame.mixer.Sound(buffer=make_tone_buffer(
+                    (440, 330, 220), 0.07, 0.26, sample_rate, channels
+                )),
+                "complete": pygame.mixer.Sound(buffer=make_tone_buffer(
+                    (523, 659, 784), 0.12, 0.2, sample_rate, channels
+                )),
+            }
+            self.music = pygame.mixer.Sound(buffer=make_tone_buffer(
+                (392, 0, 523, 0, 587, 0, 523, 0,
+                 392, 0, 330, 0, 392, 0, 294, 0),
+                0.16,
+                0.1,
+                sample_rate,
+                channels,
+            ))
+            self.music.set_volume(0.18)
+        except pygame.error as exc:
+            print("Audio unavailable; continuing without sound: {}".format(exc))
+            self.sounds = {}
+            self.music = None
+
+    def play(self, sound_name):
+        sound = self.sounds.get(sound_name)
+        if sound is not None:
+            sound.play()
+
+    def start_music(self):
+        if self.music is not None and not self.music.get_num_channels():
+            self.music.play(-1)
+
+
+JUMP_DUST_IMAGE = pygame.image.load(
+    asset_path("Other", "Dust Particle.png")
+).convert_alpha()
+
+
+class JumpDust:
+    DURATION = 12
+
+    def __init__(self, x, y):
+        self.image = pygame.transform.scale(JUMP_DUST_IMAGE, (24, 24))
+        self.rect = self.image.get_rect(midbottom=(x, y))
+        self.age = 0
+
+    def update(self):
+        self.age += 1
+        self.rect.y -= 1
+
+    def draw(self, window, offset_x):
+        image = self.image.copy()
+        image.set_alpha(255 * (self.DURATION - self.age) // self.DURATION)
+        window.blit(image, (self.rect.x - offset_x, self.rect.y))
+
+    @property
+    def finished(self):
+        return self.age >= self.DURATION
+
+
 def build_level(level_index):
     level = LEVELS[level_index]
     gap_tiles = set(level["floor_gaps"])
@@ -311,7 +436,7 @@ def build_level(level_index):
 
 
 def get_background(name):
-    image = pygame.image.load(join("assets", "Background", name))
+    image = pygame.image.load(asset_path("Background", name))
     _, _, width, height = image.get_rect()
     tiles = []
 
