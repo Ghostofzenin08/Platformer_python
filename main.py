@@ -62,9 +62,21 @@ class Player(pygame.sprite.Sprite):
     def __init__(self, x, y, width, height):
         super().__init__()
         self.rect = pygame.Rect(x, y, width, height)
+        self.spawn = (x, y)
         self.x_vel = 0
         self.y_vel = 0
         self.mask = None
+        self.direction = "left"
+        self.animation_count = 0
+        self.fall_count = 0
+        self.jump_count = 0
+        self.hit = False
+        self.hit_count = 0
+
+    def reset(self):
+        self.rect.topleft = self.spawn
+        self.x_vel = 0
+        self.y_vel = 0
         self.direction = "left"
         self.animation_count = 0
         self.fall_count = 0
@@ -117,7 +129,7 @@ class Player(pygame.sprite.Sprite):
         self.jump_count = 0
 
     def hit_head(self):
-        self.count = 0
+        self.fall_count = 0
         self.y_vel *= -1
 
     def update_sprite(self):
@@ -202,6 +214,16 @@ class Fire(Object):
             self.animation_count = 0
 
 
+class Goal(Object):
+    def __init__(self, x, y):
+        super().__init__(x, y, 48, 80, "goal")
+        pygame.draw.rect(self.image, (230, 230, 230), (8, 0, 6, 80))
+        pygame.draw.polygon(
+            self.image, (65, 200, 105), [(14, 5), (47, 17), (14, 30)]
+        )
+        self.mask = pygame.mask.from_surface(self.image)
+
+
 def get_background(name):
     image = pygame.image.load(join("assets", "Background", name))
     _, _, width, height = image.get_rect()
@@ -215,14 +237,25 @@ def get_background(name):
     return tiles, image
 
 
-def draw(window, background, bg_image, player, objects, offset_x):
+def draw(window, background, bg_image, player, objects, goal, offset_x,
+         level_complete):
     for tile in background:
         window.blit(bg_image, tile)
 
     for obj in objects:
         obj.draw(window, offset_x)
 
+    goal.draw(window, offset_x)
     player.draw(window, offset_x)
+
+    if level_complete:
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        window.blit(overlay, (0, 0))
+        font = pygame.font.Font(None, 48)
+        message = font.render("Level complete! Press R to replay", True,
+                              (255, 255, 255))
+        window.blit(message, message.get_rect(center=(WIDTH // 2, HEIGHT // 2)))
 
     pygame.display.update()
 
@@ -260,6 +293,11 @@ def collide(player, objects, dx):
 def handle_move(player, objects):
     keys = pygame.key.get_pressed()
 
+    hit_fire = any(
+        obj.name == "fire" and pygame.sprite.collide_mask(player, obj)
+        for obj in objects
+    )
+
     player.x_vel = 0
     collide_left = collide(player, objects, -PLAYER_VEL * 2)
     collide_right = collide(player, objects, PLAYER_VEL * 2)
@@ -270,11 +308,7 @@ def handle_move(player, objects):
         player.move_right(PLAYER_VEL)
 
     vertical_collide = handle_vertical_collision(player, objects, player.y_vel)
-    to_check = [collide_left, collide_right, *vertical_collide]
-
-    for obj in to_check:
-        if obj and obj.name == "fire":
-            player.make_hit()
+    return hit_fire or any(obj.name == "fire" for obj in vertical_collide)
 
 
 def main(window):
@@ -284,15 +318,17 @@ def main(window):
     block_size = 96
 
     player = Player(100, 100, 50, 50)
-    fire = Fire(100, HEIGHT - block_size - 64, 16, 32)
+    fire = Fire(block_size * 5, HEIGHT - block_size - 64, 16, 32)
     fire.on()
     floor = [Block(i * block_size, HEIGHT - block_size, block_size)
              for i in range(-WIDTH // block_size, (WIDTH * 2) // block_size)]
     objects = [*floor, Block(0, HEIGHT - block_size * 2, block_size),
                Block(block_size * 3, HEIGHT - block_size * 4, block_size), fire]
+    goal = Goal(block_size * 18, HEIGHT - block_size - 80)
 
     offset_x = 0
     scroll_area_width = 200
+    level_complete = False
 
     run = True
     while run:
@@ -304,20 +340,43 @@ def main(window):
                 break
 
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_SPACE and player.jump_count < 2:
+                if event.key == pygame.K_ESCAPE:
+                    run = False
+                    break
+                if event.key == pygame.K_r:
+                    player.reset()
+                    offset_x = 0
+                    level_complete = False
+                elif (not level_complete and event.key == pygame.K_SPACE
+                      and player.jump_count < 2):
                     player.jump()
 
-        player.loop(FPS)
-        fire.loop()
-        handle_move(player, objects)
-        draw(window, background, bg_image, player, objects, offset_x)
+        if not run:
+            break
 
-        if ((player.rect.right - offset_x >= WIDTH - scroll_area_width) and player.x_vel > 0) or (
-                (player.rect.left - offset_x <= scroll_area_width) and player.x_vel < 0):
-            offset_x += player.x_vel
+        fire.loop()
+
+        if not level_complete:
+            player.loop(FPS)
+            died = handle_move(player, objects) or player.rect.top > HEIGHT
+
+            if died:
+                player.reset()
+                offset_x = 0
+            elif pygame.sprite.collide_mask(player, goal):
+                level_complete = True
+
+            if not level_complete and (
+                    (player.rect.right - offset_x >= WIDTH - scroll_area_width
+                     and player.x_vel > 0)
+                    or (player.rect.left - offset_x <= scroll_area_width
+                        and player.x_vel < 0)):
+                offset_x += player.x_vel
+
+        draw(window, background, bg_image, player, objects, goal, offset_x,
+             level_complete)
 
     pygame.quit()
-    quit()
 
 
 if __name__ == "__main__":
