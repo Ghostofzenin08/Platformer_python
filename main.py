@@ -340,12 +340,16 @@ class AudioManager:
             if mixer_settings is None:
                 pygame.mixer.init(frequency=22050, size=-16, channels=1)
                 mixer_settings = pygame.mixer.get_init()
+                if mixer_settings is None:
+                    raise pygame.error("The audio mixer did not initialize.")
             elif mixer_settings[1] != -16:
                 pygame.mixer.quit()
                 pygame.mixer.init(
                     frequency=mixer_settings[0], size=-16, channels=1
                 )
                 mixer_settings = pygame.mixer.get_init()
+                if mixer_settings is None:
+                    raise pygame.error("The audio mixer did not initialize.")
 
             sample_rate, _, channels = mixer_settings
             self.sounds = {
@@ -360,6 +364,9 @@ class AudioManager:
                 )),
                 "complete": pygame.mixer.Sound(buffer=make_tone_buffer(
                     (523, 659, 784), 0.12, 0.2, sample_rate, channels
+                )),
+                "game_over": pygame.mixer.Sound(buffer=make_tone_buffer(
+                    (330, 247, 196), 0.13, 0.2, sample_rate, channels
                 )),
             }
             self.music = pygame.mixer.Sound(buffer=make_tone_buffer(
@@ -470,15 +477,23 @@ def draw_title(window, background, bg_image):
 
 
 def draw(window, background, bg_image, player, objects, goal, offset_x,
-         game_state, level, level_index, lives):
+         game_state, level, level_index, lives, effects, damage_flash_frames):
     for tile in background:
         window.blit(bg_image, tile)
 
     for obj in objects:
         obj.draw(window, offset_x)
 
+    for effect in effects:
+        effect.draw(window, offset_x)
+
     goal.draw(window, offset_x)
     player.draw(window, offset_x)
+
+    if damage_flash_frames:
+        flash = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        flash.fill((190, 20, 20, min(100, damage_flash_frames * 10)))
+        window.blit(flash, (0, 0))
 
     hud = SMALL_FONT.render(
         "Level {}/{}: {}    Lives: {}".format(
@@ -488,6 +503,12 @@ def draw(window, background, bg_image, player, objects, goal, offset_x,
         (255, 255, 255),
     )
     window.blit(hud, (20, 18))
+    controls = SMALL_FONT.render(
+        "Arrows: move   Space: jump   P: pause   R: restart",
+        True,
+        (255, 255, 255),
+    )
+    window.blit(controls, (20, 48))
 
     if game_state != STATE_PLAYING:
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -569,6 +590,8 @@ def handle_move(player, objects):
 
 def main(window):
     clock = pygame.time.Clock()
+    audio = AudioManager()
+    audio.start_music()
     title_background, title_bg_image = get_background("Blue.png")
     game_state = STATE_TITLE
     level_index = 0
@@ -581,16 +604,21 @@ def main(window):
     lives = MAX_LIVES
     offset_x = 0
     scroll_area_width = 200
+    effects = []
+    damage_flash_frames = 0
 
     def load_level(index):
         nonlocal level, objects, goal, background, bg_image
-        nonlocal player, lives, offset_x, level_index
+        nonlocal player, lives, offset_x, level_index, effects
+        nonlocal damage_flash_frames
 
         level_index = index
         level, objects, goal, background, bg_image = build_level(index)
         player = Player(100, 100, 50, 50)
         lives = MAX_LIVES
         offset_x = 0
+        effects = []
+        damage_flash_frames = 0
 
     run = True
     while run:
@@ -618,7 +646,14 @@ def main(window):
                         load_level(level_index)
                     elif (event.key == pygame.K_SPACE
                           and player.jump_count < 2):
+                        is_double_jump = player.jump_count > 0
+                        effects.append(
+                            JumpDust(player.rect.centerx, player.rect.bottom)
+                        )
                         player.jump()
+                        audio.play(
+                            "double_jump" if is_double_jump else "jump"
+                        )
                 elif game_state == STATE_PAUSED:
                     if event.key in (pygame.K_p, pygame.K_RETURN):
                         game_state = STATE_PLAYING
@@ -653,20 +688,38 @@ def main(window):
             break
 
         if game_state == STATE_PLAYING:
+            for effect in effects:
+                effect.update()
+            effects = [effect for effect in effects if not effect.finished]
+            if damage_flash_frames > 0:
+                damage_flash_frames -= 1
+
             for obj in objects:
                 if isinstance(obj, Fire):
                     obj.loop()
             player.loop(FPS)
-            died = handle_move(player, objects) or player.rect.top > HEIGHT
+            hit_fire = handle_move(player, objects)
+            fell = player.rect.top > HEIGHT
+            died = fell or (
+                hit_fire and player.invulnerability_frames == 0
+            )
 
             if died:
+                audio.play("damage")
+                damage_flash_frames = 10
                 lives -= 1
                 if lives == 0:
+                    audio.play("game_over")
                     game_state = STATE_GAME_OVER
                 else:
                     player.reset()
+                    player.make_hit()
+                    player.invulnerability_frames = FPS // 2
+                    player.update_sprite()
+                    effects = []
                     offset_x = 0
             elif pygame.sprite.collide_mask(player, goal):
+                audio.play("complete")
                 game_state = STATE_LEVEL_COMPLETE
 
             if game_state == STATE_PLAYING and (
@@ -683,7 +736,8 @@ def main(window):
             draw_title(window, title_background, title_bg_image)
         else:
             draw(window, background, bg_image, player, objects, goal, offset_x,
-                 game_state, level, level_index, lives)
+                 game_state, level, level_index, lives, effects,
+                 damage_flash_frames)
 
     pygame.quit()
 

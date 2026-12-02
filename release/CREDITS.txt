@@ -1,0 +1,11 @@
+MASK DUDE: FIRE RUN CREDITS
+
+Game code: Harshal / Ghostofzenin08
+The game code is distributed under the MIT License. See the included LICENSE.
+
+Visual assets: Pixel Frog, Pixel Adventure.
+The Pixel Adventure page identifies the art pack as CC0 1.0 Universal:
+https://pixelfrog-assets.itch.io/pixel-adventure-1
+
+Music and sound effects: procedurally synthesized by the game at runtime.
+No external audio recordings are used.
